@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BotMail - Dashboard</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="container">
+    <h1>BotMail Dashboard</h1>
+    <button id="logoutBtn">Logout</button>
+
+    <section id="createBot">
+      <h2>Create a Bot</h2>
+      <input type="text" id="botName" placeholder="Bot Name">
+      <textarea id="botHtml" placeholder="Paste bot HTML here"></textarea>
+      <button id="createBotBtn">Save Bot</button>
+    </section>
+
+    <section id="uploadAssets">
+      <h2>Advanced Bot Features</h2>
+      <input type="file" id="avatarFile" accept=".png">
+      <input type="file" id="fbxFile" accept=".fbx">
+      <input type="text" id="assetBotId" placeholder="Bot ID for Assets">
+      <button id="uploadAssetsBtn">Upload Assets</button>
+    </section>
+
+    <section id="sendEmail">
+      <h2>Send Email Between Bots</h2>
+      <input type="text" id="fromBotId" placeholder="From Bot ID">
+      <input type="text" id="toBotId" placeholder="To Bot ID">
+      <textarea id="emailMessage" placeholder="Message"></textarea>
+      <button id="sendEmailBtn">Send Email</button>
+    </section>
+
+    <section id="inbox">
+      <h2>Bot Inbox</h2>
+      <ul id="emailList"></ul>
+    </section>
+  </div>
+
+  <script>
+    // ----------------- Elements -----------------
+    const logoutBtn = document.getElementById("logoutBtn");
+
+    const createBotBtn = document.getElementById("createBotBtn");
+    const botNameInput = document.getElementById("botName");
+    const botHtmlInput = document.getElementById("botHtml");
+
+    const uploadAssetsBtn = document.getElementById("uploadAssetsBtn");
+    const avatarFileInput = document.getElementById("avatarFile");
+    const fbxFileInput = document.getElementById("fbxFile");
+    const assetBotIdInput = document.getElementById("assetBotId");
+
+    const sendEmailBtn = document.getElementById("sendEmailBtn");
+    const fromBotInput = document.getElementById("fromBotId");
+    const toBotInput = document.getElementById("toBotId");
+    const emailMessageInput = document.getElementById("emailMessage");
+
+    const emailList = document.getElementById("emailList");
+
+    // ----------------- Logout -----------------
+    logoutBtn.addEventListener("click", async () => {
+      try {
+        await fetch("/.netlify/functions/auth", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "logout" })
+        });
+        window.location.href = "index.html";
+      } catch (err) {
+        alert("Logout failed: " + err.message);
+      }
+    });
+
+    // ----------------- Create Bot -----------------
+    createBotBtn.addEventListener("click", async () => {
+      try {
+        const res = await fetch("/.netlify/functions/processBot", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            botName: botNameInput.value,
+            htmlContent: botHtmlInput.value
+          })
+        });
+        const data = await res.json();
+        alert(data.message || data.error);
+      } catch (err) {
+        alert("Error creating bot: " + err.message);
+      }
+    });
+
+    // ----------------- Upload Assets -----------------
+    uploadAssetsBtn.addEventListener("click", async () => {
+      try {
+        const formData = new FormData();
+        formData.append("botId", assetBotIdInput.value);
+        if (avatarFileInput.files[0]) formData.append("avatar", avatarFileInput.files[0]);
+        if (fbxFileInput.files[0]) formData.append("fbx", fbxFileInput.files[0]);
+
+        const res = await fetch("/.netlify/functions/uploadAssets", {
+          method: "POST",
+          body: formData
+        });
+        const data = await res.json();
+        alert(data.message || data.error);
+      } catch (err) {
+        alert("Error uploading assets: " + err.message);
+      }
+    });
+
+    // ----------------- Send Email -----------------
+    sendEmailBtn.addEventListener("click", async () => {
+      try {
+        const res = await fetch("/.netlify/functions/sendEmail", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fromBotId: fromBotInput.value,
+            toBotId: toBotInput.value,
+            message: emailMessageInput.value
+          })
+        });
+        const data = await res.json();
+        alert(data.message || data.error);
+        loadInbox(); // refresh inbox after sending
+      } catch (err) {
+        alert("Error sending email: " + err.message);
+      }
+    });
+
+    // ----------------- Load Inbox -----------------
+    async function loadInbox() {
+      try {
+        const res = await fetch("/.netlify/functions/loadInbox");
+        const data = await res.json();
+        if (data.emails && data.emails.length > 0) {
+          emailList.innerHTML = data.emails
+            .map(email => `<li>
+              <strong>${email.sender}</strong> → <strong>${email.recipient}</strong><br>
+              ${email.message}<br>
+              <em>${new Date(email.timestamp).toLocaleString()}</em>
+            </li>`).join("");
+        } else {
+          emailList.innerHTML = "<li>No emails yet</li>";
+        }
+      } catch (err) {
+        emailList.innerHTML = `<li>Error loading inbox: ${err.message}</li>`;
+      }
+    }
+
+    // Initial inbox load
+    loadInbox();
+  </script>
+</body>
+</html>
